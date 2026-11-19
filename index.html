@@ -93,7 +93,9 @@
 // ============================================================
 //  설정
 // ============================================================
-var APP_VERSION = '1.1';
+var APP_VERSION = '1.3';
+// 미국 Apple Music 계정 사용: 검색도 링크도 모두 미국 스토어 기준
+function toUs(url) { return String(url || '').replace(/music\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/').replace(/itunes\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/'); }
 var LASTFM_KEY = '779230ebcd6b04e3cc322892a5301195';
 var STORE_KEY = 'music_reco_v1';
 
@@ -159,6 +161,11 @@ function loadState() {
   return s;
 }
 var S = loadState();
+if (S.ver !== APP_VERSION) {
+  // 새 버전: 예전 방식으로 불러온 신곡·인기곡·실패한 추천은 다시 불러오기
+  S.ver = APP_VERSION; S.releases = null; S.charts = null; S.artistIds = {};
+  if (S.daily && !S.daily.items.length) S.daily = null;
+}
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) {} }
 
 // ============================================================
@@ -279,7 +286,7 @@ function isBlocked(artist) {
 function findOnApple(artist, title) {
   var term = encodeURIComponent(artist + ' ' + title);
   DIAG.apple++;
-  return itunes('https://itunes.apple.com/search?term=' + term + '&country=kr&entity=song&limit=5').then(function (d) {
+  return itunes('https://itunes.apple.com/search?term=' + term + '&country=us&entity=song&limit=5').then(function (d) {
     var r = (d && d.results) || [];
     for (var i = 0; i < r.length; i++) if (sameArtist(r[i].artistName, artist) && r[i].previewUrl) { DIAG.appleFound++; return r[i]; }
     for (var j = 0; j < r.length; j++) if (r[j].previewUrl) { DIAG.appleFound++; return r[j]; }
@@ -372,7 +379,7 @@ function buildDaily(force) {
         return findOnApple(c.artist, c.title).then(function (a) {
           if (!a) return;
           found.push({ key: c.key, artist: c.artist, title: c.title, why: c.why, genre: c.genre,
-            preview: a.previewUrl, url: a.trackViewUrl, art: (a.artworkUrl100 || '').replace('100x100', '200x200') });
+            preview: a.previewUrl, url: toUs(a.trackViewUrl), art: (a.artworkUrl100 || '').replace('100x100', '200x200') });
           S.daily = { date: d, items: found.slice() }; render();
         }).catch(function () {});
       });
@@ -394,8 +401,11 @@ function buildDaily(force) {
 var releasesLoading = false;
 function findArtistId(name) {
   if (S.artistIds[name]) return Promise.resolve(S.artistIds[name]);
-  return itunes('https://itunes.apple.com/search?term=' + encodeURIComponent(name) + '&country=kr&entity=musicArtist&limit=3').then(function (d) {
+  return itunes('https://itunes.apple.com/search?term=' + encodeURIComponent(name) + '&country=us&entity=musicArtist&limit=3').then(function (d) {
     var r = (d && d.results) || [];
+    if (r.length) return r;
+    return itunes('https://itunes.apple.com/search?term=' + encodeURIComponent(name) + '&country=kr&entity=musicArtist&limit=3').then(function (d2) { return (d2 && d2.results) || []; });
+  }).then(function (r) {
     if (!r.length) return null;
     S.artistIds[name] = r[0].artistId; save();
     return r[0].artistId;
@@ -410,20 +420,20 @@ function loadReleases(force) {
     return p.then(function () {
       return findArtistId(name).then(function (id) {
         if (!id) return;
-        return itunes('https://itunes.apple.com/lookup?id=' + id + '&entity=album&sort=recent&limit=3&country=kr').then(function (d) {
+        return itunes('https://itunes.apple.com/lookup?id=' + id + '&entity=album&sort=recent&limit=3&country=us').then(function (d) {
           var albums = ((d && d.results) || []).filter(function (x) { return x.wrapperType === 'collection'; });
           albums.sort(function (a, b) { return String(b.releaseDate).localeCompare(String(a.releaseDate)); });
           var a = albums[0];
           if (!a) return;
           out.push({ artist: name, title: a.collectionName.replace(/ - (Single|EP)$/, ''), date: String(a.releaseDate).slice(0, 10),
-            id: String(a.collectionId), url: a.collectionViewUrl, art: (a.artworkUrl100 || '').replace('100x100', '200x200'), preview: '' });
+            id: String(a.collectionId), url: toUs(a.collectionViewUrl), art: (a.artworkUrl100 || '').replace('100x100', '200x200'), preview: '' });
         });
       }).catch(function () {});
     });
   }, Promise.resolve()).then(function () {
     if (!out.length) return;
     var ids = out.map(function (x) { return x.id; }).join(',');
-    return itunes('https://itunes.apple.com/lookup?id=' + ids + '&entity=song&limit=1&country=kr').then(function (d) {
+    return itunes('https://itunes.apple.com/lookup?id=' + ids + '&entity=song&limit=1&country=us').then(function (d) {
       ((d && d.results) || []).forEach(function (t) {
         if (t.wrapperType !== 'track') return;
         out.forEach(function (x) { if (x.id === String(t.collectionId) && !x.preview) x.preview = t.previewUrl; });
@@ -451,7 +461,7 @@ function loadCharts(force) {
   function one(cc) {
     return getJSON('https://rss.applemarketingtools.com/api/v2/' + cc + '/music/most-played/10/songs.json').then(function (d) {
       return ((d && d.feed && d.feed.results) || []).map(function (x) {
-        return { id: String(x.id), title: x.name, artist: x.artistName, url: x.url, art: (x.artworkUrl100 || '').replace('100x100', '200x200'), preview: '' };
+        return { id: String(x.id), title: x.name, artist: x.artistName, url: toUs(x.url), art: (x.artworkUrl100 || '').replace('100x100', '200x200'), preview: '' };
       });
     }).catch(function () { return []; });
   }
@@ -459,7 +469,7 @@ function loadCharts(force) {
     var all = res[0].concat(res[1]);
     if (!all.length) throw new Error('empty');
     var ids = all.map(function (x) { return x.id; }).join(',');
-    return itunes('https://itunes.apple.com/lookup?id=' + ids + '&country=kr').then(function (d) {
+    return itunes('https://itunes.apple.com/lookup?id=' + ids + '&country=us').then(function (d) {
       ((d && d.results) || []).forEach(function (t) {
         all.forEach(function (x) { if (x.id === String(t.trackId)) x.preview = t.previewUrl || ''; });
       });
