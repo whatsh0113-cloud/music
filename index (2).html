@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16151A">
+<title>오늘의 노래</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-kopubworld@1.0/css/dotum.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #16151A; color: #F2EDE4; font-family: 'KoPubWorld Dotum', sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { min-height: 100vh; }
+  button, input { font-family: inherit; }
+  a { color: #F2A541; }
+  .app { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+  header.top { padding: 28px 20px 12px; display: flex; flex-direction: column; gap: 14px; }
+  .sub { margin: 0; font-size: 13px; color: #A8A29A; }
+  h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+  h2 { margin: 0; font-size: 17px; font-weight: 700; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  main { flex: 1; padding: 4px 20px 110px; display: flex; flex-direction: column; gap: 12px; }
+  .ghost { height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #3A3740; background: transparent; color: #F2EDE4; font-size: 13px; cursor: pointer; }
+  .ghost:disabled { opacity: .5; }
+  .banner { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #2A2418; color: #F2EDE4; border: none; width: 100%; text-align: left; min-height: 44px; cursor: pointer; font-size: 14px; }
+  .banner b { font-weight: 700; }
+  .banner span { font-size: 13px; color: #A8A29A; }
+  .card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: #211F26; }
+  .song { display: flex; gap: 12px; align-items: center; }
+  .art { width: 60px; height: 60px; flex: none; border-radius: 12px; border: none; background: #3A3740 center / cover no-repeat; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; padding: 0; }
+  .art.small { width: 48px; height: 48px; border-radius: 10px; }
+  .art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(0,0,0,.35); }
+  .art svg { position: relative; z-index: 1; }
+  .meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { margin: 0; font-size: 14px; color: #A8A29A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .why { margin: 0; font-size: 12px; color: #F2A541; }
+  .bar { height: 4px; border-radius: 2px; background: #3A3740; overflow: hidden; }
+  .bar > div { height: 4px; background: #F2A541; width: 0; }
+  .actions { display: flex; gap: 8px; }
+  .open { flex: 1; height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; background: #F2EDE4; color: #16151A; font-size: 14px; font-weight: 700; text-decoration: none; }
+  .open.icon { flex: none; width: 44px; }
+  .vote { width: 52px; height: 44px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid #3A3740; background: transparent; color: #A8A29A; }
+  .vote.up.on { border-color: #F2A541; background: #F2A541; color: #16151A; }
+  .vote.down.on { border-color: #6B6570; background: #3A3740; color: #F2EDE4; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .chip { height: 40px; padding: 0 14px; flex: none; border-radius: 20px; font-size: 13px; cursor: pointer; white-space: nowrap; border: 1px solid #3A3740; background: transparent; color: #F2EDE4; }
+  .chip.on { border-color: #F2A541; background: #F2A541; color: #16151A; font-weight: 700; }
+  .badge { padding: 2px 6px; border-radius: 6px; background: #F2A541; color: #16151A; font-size: 11px; font-weight: 700; }
+  .small-text { font-size: 12px; color: #A8A29A; }
+  .rank { width: 28px; flex: none; text-align: center; font-size: 18px; font-weight: 700; color: #F2A541; }
+  .chart-row { display: flex; gap: 12px; align-items: center; padding: 8px 10px 8px 4px; border-radius: 14px; background: #211F26; }
+  .chart-row .title { font-size: 15px; }
+  .chart-row .artist { font-size: 13px; }
+  .empty { padding: 28px 16px; text-align: center; color: #A8A29A; font-size: 14px; line-height: 1.6; }
+  .spinner { width: 28px; height: 28px; border: 3px solid #3A3740; border-top-color: #F2A541; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .report { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: #2A2418; }
+  .report .line { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat { padding: 14px; border-radius: 16px; background: #211F26; display: flex; flex-direction: column; gap: 2px; }
+  .stat b { font-size: 26px; font-weight: 700; }
+  .gbar { height: 6px; border-radius: 3px; background: #2C2A31; }
+  .gbar > div { height: 6px; border-radius: 3px; background: #F2A541; }
+  .tagbox { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px 0 12px; height: 36px; border-radius: 18px; background: #211F26; font-size: 13px; }
+  .tag button { width: 32px; height: 32px; border: none; background: transparent; color: #A8A29A; cursor: pointer; font-size: 16px; }
+  .addrow { display: flex; gap: 8px; }
+  .addrow input { flex: 1; height: 44px; border-radius: 12px; border: 1px solid #3A3740; background: #211F26; color: #F2EDE4; padding: 0 12px; font-size: 15px; }
+  .list-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #2C2A31; font-size: 14px; }
+  .list-line .x { flex: none; width: 40px; height: 40px; border: none; background: transparent; color: #A8A29A; cursor: pointer; font-size: 16px; }
+  .exclude { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px dashed #4A4650; font-size: 13px; color: #A8A29A; }
+  nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid #2C2A31; background: #1B1A20; }
+  nav.tabs > div { max-width: 480px; }
+  .tab { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #A8A29A; font-size: 12px; background: none; border: none; cursor: pointer; position: relative; }
+  .tab.on { color: #F2A541; font-weight: 700; }
+  .tab .dot { position: absolute; top: 6px; right: calc(50% - 18px); width: 8px; height: 8px; border-radius: 4px; background: #F2A541; }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+  .sheet { width: 100%; max-width: 480px; background: #211F26; border-radius: 20px 20px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+  .sheet button { height: 52px; border-radius: 14px; border: 1px solid #3A3740; background: #2C2A31; color: #F2EDE4; font-size: 15px; cursor: pointer; }
+  .sheet button.warn { background: #3A2A18; border-color: #6B4A20; }
+  .sheet button.cancel { background: transparent; color: #A8A29A; }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #F2EDE4; color: #16151A; padding: 10px 16px; border-radius: 20px; font-size: 14px; z-index: 20; max-width: 90%; text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="view"></div>
+</div>
+<nav class="tabs" id="tabs"></nav>
+<div id="overlay"></div>
+
+<script>
+// ============================================================
+//  설정
+// ============================================================
+var APP_VERSION = '1.1';
+var LASTFM_KEY = '779230ebcd6b04e3cc322892a5301195';
+var STORE_KEY = 'music_reco_v1';
+
+var SEED_LIKES = [
+  ['Katrina & The Waves', 'Walking On Sunshine'],
+  ['The Jackson 5', 'I Want You Back'],
+  ['Gallant', 'Cave Me In'],
+  ['The Weeknd', 'I Feel It Coming'],
+  ['Kanye West', 'Monster'],
+  ['Adam Levine', 'Lost Stars'],
+  ['Manceau', 'About It'],
+  ['Taylor Swift', 'Shake It Off'],
+  ['Dolly Parton', '9 to 5'],
+  ['DJ Snake', 'Loco Contigo'],
+  ['Sun Rai', 'San Francisco Street'],
+  ['Sophia Kennedy', 'Kimono Hill'],
+  ['Blake Rose', 'Lost'],
+  ['서태지', '비록'],
+  ['Clazziquai', 'Sweety'],
+  ['Lil Dicky', 'Molly'],
+  ['James Newman', "If You're Not Going to Love Me"],
+  ['Bad Bunny', 'MÍA']
+];
+var SEED_ARTISTS = ['서태지', 'Michael Jackson', 'Kanye West', 'Oasis', '넬', '장기하와 얼굴들', 'Bad Bunny', 'Beyoncé'];
+
+// 장르 비중 (설정한 취향): 추천 점수에 곱해짐
+var GENRE_WEIGHT = { '락': 1.5, '라틴': 1.3, '팝': 1.2, '힙합': 1.0, '재즈': 0.8, '클래식': 0.7, '한국': 0.6, '기타': 0.8 };
+var GENRE_BARS = [['락', '최애', 95], ['팝', '많이', 80], ['라틴', '요즘 많이', 65], ['힙합(외국)', '보통', 45], ['한국 8090', '보통', 40], ['재즈', '가끔', 25], ['클래식', '가끔', 20]];
+var GENRE_RULES = [
+  ['락', ['rock', 'alternative', 'indie', 'britpop', 'punk', 'grunge', 'metal', 'shoegaze']],
+  ['라틴', ['latin', 'reggaeton', 'urbano', 'bachata', 'salsa']],
+  ['힙합', ['hip-hop', 'hip hop', 'hiphop', 'rap', 'trap']],
+  ['재즈', ['jazz', 'bossa']],
+  ['클래식', ['classical', 'orchestral', 'baroque', 'opera']],
+  ['한국', ['korean', 'k-pop', 'kpop', 'kayo']],
+  ['팝', ['pop', 'dance', 'disco', 'funk', 'soul', 'rnb', 'r&b', 'electronic', 'synth', 'motown']]
+];
+var GENRE_PICKS = [['rock', '최애 장르 락'], ['rock', '최애 장르 락'], ['indie rock', '최애 장르 락'], ['latin', '요즘 많이 듣는 라틴'], ['britpop', '오아시스 좋아하셔서 · 브릿팝'], ['jazz', '가끔 듣는 재즈'], ['soul', '팝·소울']];
+// AI로 만든 곡, 요즘 한국 힙합 거르는 표시
+var AI_TAGS = ['ai', 'ai generated', 'ai-generated', 'ai music', 'ai artist', 'ai song', 'suno', 'udio', 'artificial intelligence', 'generated'];
+var KHH_TAGS = ['korean hip hop', 'korean hip-hop', 'k-hip hop', 'k-hiphop', 'khh', 'korean rap', 'k-rap', 'korean hiphop'];
+var MIN_LISTENERS = 20000;
+
+// ============================================================
+//  저장소 (폰 브라우저 안에 저장)
+// ============================================================
+function today() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }); }
+function normKey(artist, title) {
+  return (String(artist) + '|' + String(title)).toLowerCase()
+    .replace(/\(.*?\)|\[.*?\]/g, '').replace(/feat\..*$/g, '').replace(/\s+/g, ' ').trim();
+}
+function loadState() {
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
+  if (!s) {
+    s = {
+      likes: SEED_LIKES.map(function (x) { return { artist: x[0], title: x[1], date: '' }; }),
+      dislikes: [], blocked: [], artistDown: {}, favArtists: SEED_ARTISTS.slice(),
+      seen: {}, votes: {}, log: [], daily: null, refresh: 0,
+      artistIds: {}, releases: null, seenReleases: {}, charts: null, chartHistory: [], chartSeen: '', artistInfo: {}
+    };
+  }
+  return s;
+}
+var S = loadState();
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) {} }
+
+// ============================================================
+//  인터넷에서 정보 가져오기
+// ============================================================
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+// 문제 확인용 기록
+var DIAG = {};
+function diagReset() { DIAG = { seeds: 0, lfOk: 0, lfFail: 0, lfErr: '', similar: 0, afterFilter: 0, infoOk: 0, infoFail: 0, passed: 0, apple: 0, appleFound: 0, appleErr: '' }; }
+diagReset();
+
+function lastfm(params) {
+  var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
+  var ctrl = window.AbortController ? new AbortController() : null;
+  var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+  return fetch('https://ws.audioscrobbler.com/2.0/?' + q + '&api_key=' + LASTFM_KEY + '&format=json&autocorrect=1', ctrl ? { signal: ctrl.signal } : {})
+    .then(function (r) { clearTimeout(timer); return r.json(); })
+    .then(function (d) {
+      if (d && d.error) { DIAG.lfFail++; DIAG.lfErr = '오류 ' + d.error + ': ' + d.message; throw new Error(d.message); }
+      DIAG.lfOk++;
+      return d;
+    }, function (e) { DIAG.lfFail++; DIAG.lfErr = '연결 실패 (' + (e && e.message) + ')'; throw e; });
+}
+
+// Apple(iTunes) 검색: 1분에 약 20번 제한이 있어 천천히 순서대로 요청
+var itunesChain = Promise.resolve();
+function itunes(url) {
+  var p = itunesChain.then(function () { return jsonp(url); });
+  itunesChain = p.catch(function () {}).then(function () { return sleep(1300); });
+  return p;
+}
+function jsonp(url) {
+  return new Promise(function (resolve, reject) {
+    var cb = 'cb_' + Math.random().toString(36).slice(2);
+    var s = document.createElement('script');
+    var timer = setTimeout(function () { done(); reject(new Error('timeout')); }, 15000);
+    function done() { clearTimeout(timer); try { delete window[cb]; } catch (e) { window[cb] = undefined; } s.remove(); }
+    window[cb] = function (d) { done(); resolve(d); };
+    s.onerror = function () { done(); reject(new Error('load')); };
+    s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + cb;
+    document.body.appendChild(s);
+  });
+}
+function getJSON(url) {
+  return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .catch(function () {
+      return fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(url)).then(function (r) { return r.json(); });
+    });
+}
+function pool(items, size, fn) {
+  var i = 0, out = new Array(items.length);
+  function next() {
+    if (i >= items.length) return Promise.resolve();
+    var idx = i++;
+    return Promise.resolve(fn(items[idx], idx)).then(function (v) { out[idx] = v; }, function () { out[idx] = null; }).then(next);
+  }
+  var runners = [];
+  for (var k = 0; k < size; k++) runners.push(next());
+  return Promise.all(runners).then(function () { return out; });
+}
+function rng(seedStr) {
+  var h = 1779033703 ^ seedStr.length;
+  for (var i = 0; i < seedStr.length; i++) { h = Math.imul(h ^ seedStr.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  return function () {
+    h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rand) {
+  var a = arr.slice();
+  for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function sameArtist(a, b) {
+  a = String(a).toLowerCase().replace(/^the /, ''); b = String(b).toLowerCase().replace(/^the /, '');
+  return a.indexOf(b.split(/[ ,&]/)[0]) >= 0 || b.indexOf(a.split(/[ ,&]/)[0]) >= 0;
+}
+
+// 가수 정보 (듣는 사람 수, 장르 표시) → AI 곡·요즘 한국 힙합 거르기
+function artistInfo(name) {
+  var k = name.toLowerCase();
+  var c = S.artistInfo[k];
+  if (c && c.date && (Date.now() - c.date) < 30 * 864e5) return Promise.resolve(c);
+  return lastfm({ method: 'artist.getinfo', artist: name }).then(function (d) {
+    if (!d || !d.artist) return null;
+    var tags = ((d.artist.tags && d.artist.tags.tag) || []).map(function (t) { return String(t.name).toLowerCase(); });
+    var info = { listeners: Number((d.artist.stats && d.artist.stats.listeners) || 0), tags: tags, date: Date.now() };
+    S.artistInfo[k] = info;
+    return info;
+  });
+}
+function genreOf(tags) {
+  for (var i = 0; i < tags.length; i++) {
+    for (var g = 0; g < GENRE_RULES.length; g++) {
+      var keys = GENRE_RULES[g][1];
+      for (var j = 0; j < keys.length; j++) if (tags[i].indexOf(keys[j]) >= 0) return GENRE_RULES[g][0];
+    }
+  }
+  return '기타';
+}
+function isBad(info) {
+  if (!info) return true;
+  if (info.listeners < MIN_LISTENERS) return true;
+  for (var i = 0; i < info.tags.length; i++) {
+    var t = info.tags[i];
+    if (AI_TAGS.indexOf(t) >= 0 || t.indexOf('ai generated') >= 0 || t.indexOf('ai-generated') >= 0) return true;
+    if (KHH_TAGS.indexOf(t) >= 0) return true;
+  }
+  return false;
+}
+function isBlocked(artist) {
+  var a = String(artist).toLowerCase();
+  return S.blocked.some(function (b) { return b.toLowerCase() === a; });
+}
+
+// Apple Music에서 같은 곡 찾기 (미리듣기·링크)
+function findOnApple(artist, title) {
+  var term = encodeURIComponent(artist + ' ' + title);
+  DIAG.apple++;
+  return itunes('https://itunes.apple.com/search?term=' + term + '&country=kr&entity=song&limit=5').then(function (d) {
+    var r = (d && d.results) || [];
+    for (var i = 0; i < r.length; i++) if (sameArtist(r[i].artistName, artist) && r[i].previewUrl) { DIAG.appleFound++; return r[i]; }
+    for (var j = 0; j < r.length; j++) if (r[j].previewUrl) { DIAG.appleFound++; return r[j]; }
+    return null;
+  }, function (e) { DIAG.appleErr = '연결 실패 (' + (e && e.message) + ')'; throw e; });
+}
+
+// ============================================================
+//  오늘의 추천 만들기
+// ============================================================
+var building = false, buildStart = 0;
+setInterval(function () { if (building && tab === 'reco') render(); }, 5000);
+function buildDaily(force) {
+  if (building) return;
+  var d = today();
+  if (!force && S.daily && S.daily.date === d && S.daily.items.length) { render(); return; }
+  if (S.daily && S.daily.date !== d) S.refresh = 0;
+  building = true; buildMsg = '오늘의 추천을 고르는 중…'; diagReset(); buildStart = Date.now(); render();
+
+  if (S.daily && S.daily.items) S.daily.items.forEach(function (it) { S.seen[it.key] = d; });
+  var rand = rng(d + '#' + S.refresh);
+  var exclude = {};
+  S.likes.forEach(function (x) { exclude[normKey(x.artist, x.title)] = 1; });
+  S.dislikes.forEach(function (x) { exclude[normKey(x.artist, x.title)] = 1; });
+  var cutoff = new Date(Date.now() - 60 * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  Object.keys(S.seen).forEach(function (k) { if (S.seen[k] >= cutoff) exclude[k] = 1; else delete S.seen[k]; });
+
+  var recent = S.likes.slice(-6);
+  var older = shuffle(S.likes.slice(0, -6), rand).slice(0, 4);
+  var seeds = shuffle(recent.concat(older), rand).slice(0, 7);
+  var pick = GENRE_PICKS[Math.floor(rand() * GENRE_PICKS.length)];
+
+  var cands = {};
+  function add(artist, title, score, why) {
+    var k = normKey(artist, title);
+    if (exclude[k] || isBlocked(artist)) return;
+    var down = S.artistDown[artist.toLowerCase()] || 0;
+    if (down >= 3) return;
+    score = score * (1 - down * 0.25);
+    if (!cands[k] || cands[k].score < score) cands[k] = { key: k, artist: artist, title: title, score: score, why: why };
+  }
+
+  DIAG.seeds = seeds.length;
+  var jobs = seeds.map(function (s) {
+    return lastfm({ method: 'track.getsimilar', artist: s.artist, track: s.title, limit: 40 }).then(function (r) {
+      var list = (r && r.similartracks && r.similartracks.track) || [];
+      if (!Array.isArray(list)) list = [list];
+      DIAG.similar += list.length;
+      list.forEach(function (t) {
+        if (!t || !t.artist) return;
+        // 들은 횟수가 적은 곡은 제외 (AI 곡 방지). 횟수 정보가 없으면 가수 단계에서 다시 확인
+        if (t.playcount != null && Number(t.playcount) < 30000) return;
+        add(t.artist.name, t.name, Number(t.match || 0) + rand() * 0.15, '‘' + s.title + '’ 좋아하셔서');
+      });
+    }).catch(function () {});
+  });
+  jobs.push(lastfm({ method: 'tag.gettoptracks', tag: pick[0], limit: 50, page: 1 + Math.floor(rand() * 4) }).then(function (r) {
+    var list = (r && r.tracks && r.tracks.track) || [];
+    shuffle(list, rand).slice(0, 15).forEach(function (t) { add(t.artist.name, t.name, 0.25 + rand() * 0.2, pick[1]); });
+  }).catch(function () {}));
+
+  Promise.all(jobs).then(function () {
+    // 한 가수당 한 곡
+    var byArtist = {};
+    Object.keys(cands).map(function (k) { return cands[k]; }).sort(function (a, b) { return b.score - a.score; })
+      .forEach(function (c) { var a = c.artist.toLowerCase(); if (!byArtist[a]) byArtist[a] = c; });
+    var top = Object.keys(byArtist).map(function (a) { return byArtist[a]; }).slice(0, 30);
+    DIAG.afterFilter = top.length;
+    buildMsg = 'AI 곡을 걸러내는 중…'; render();
+    return pool(top, 3, function (c) { return artistInfo(c.artist); }).then(function (infos) {
+      var ok = [];
+      top.forEach(function (c, i) {
+        var info = infos[i];
+        if (info) DIAG.infoOk++; else DIAG.infoFail++;
+        if (isBad(info)) return;
+        DIAG.passed++;
+        c.genre = genreOf(info.tags);
+        c.final = c.score * (GENRE_WEIGHT[c.genre] || 0.8);
+        ok.push(c);
+      });
+      ok.sort(function (a, b) { return b.final - a.final; });
+      return ok.slice(0, 13);
+    });
+  }).then(function (ok) {
+    buildMsg = 'Apple Music에서 찾는 중…'; render();
+    var found = [];
+    return ok.reduce(function (p, c) {
+      return p.then(function () {
+        if (found.length >= 10) return;
+        return findOnApple(c.artist, c.title).then(function (a) {
+          if (!a) return;
+          found.push({ key: c.key, artist: c.artist, title: c.title, why: c.why, genre: c.genre,
+            preview: a.previewUrl, url: a.trackViewUrl, art: (a.artworkUrl100 || '').replace('100x100', '200x200') });
+          S.daily = { date: d, items: found.slice() }; render();
+        }).catch(function () {});
+      });
+    }, Promise.resolve()).then(function () { return found; });
+  }).then(function (found) {
+    S.daily = { date: d, items: found };
+    building = false; save(); render();
+    if (!found.length) toast('추천을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+    loadReleases(); loadCharts();
+  }).catch(function () {
+    building = false; save(); render();
+    toast('추천을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+  });
+}
+
+// ============================================================
+//  좋아하는 가수 신곡
+// ============================================================
+var releasesLoading = false;
+function findArtistId(name) {
+  if (S.artistIds[name]) return Promise.resolve(S.artistIds[name]);
+  return itunes('https://itunes.apple.com/search?term=' + encodeURIComponent(name) + '&country=kr&entity=musicArtist&limit=3').then(function (d) {
+    var r = (d && d.results) || [];
+    if (!r.length) return null;
+    S.artistIds[name] = r[0].artistId; save();
+    return r[0].artistId;
+  });
+}
+function loadReleases(force) {
+  if (releasesLoading) return;
+  if (!force && S.releases && S.releases.date === today()) return;
+  releasesLoading = true; render();
+  var out = [];
+  S.favArtists.reduce(function (p, name) {
+    return p.then(function () {
+      return findArtistId(name).then(function (id) {
+        if (!id) return;
+        return itunes('https://itunes.apple.com/lookup?id=' + id + '&entity=album&sort=recent&limit=3&country=kr').then(function (d) {
+          var albums = ((d && d.results) || []).filter(function (x) { return x.wrapperType === 'collection'; });
+          albums.sort(function (a, b) { return String(b.releaseDate).localeCompare(String(a.releaseDate)); });
+          var a = albums[0];
+          if (!a) return;
+          out.push({ artist: name, title: a.collectionName.replace(/ - (Single|EP)$/, ''), date: String(a.releaseDate).slice(0, 10),
+            id: String(a.collectionId), url: a.collectionViewUrl, art: (a.artworkUrl100 || '').replace('100x100', '200x200'), preview: '' });
+        });
+      }).catch(function () {});
+    });
+  }, Promise.resolve()).then(function () {
+    if (!out.length) return;
+    var ids = out.map(function (x) { return x.id; }).join(',');
+    return itunes('https://itunes.apple.com/lookup?id=' + ids + '&entity=song&limit=1&country=kr').then(function (d) {
+      ((d && d.results) || []).forEach(function (t) {
+        if (t.wrapperType !== 'track') return;
+        out.forEach(function (x) { if (x.id === String(t.collectionId) && !x.preview) x.preview = t.previewUrl; });
+      });
+    }).catch(function () {});
+  }).then(function () {
+    out.sort(function (a, b) { return b.date.localeCompare(a.date); });
+    S.releases = { date: today(), items: out };
+    releasesLoading = false; save(); render();
+  });
+}
+function isNewRelease(r) {
+  var days = (Date.now() - new Date(r.date).getTime()) / 864e5;
+  return days <= 30 && !S.seenReleases[r.id];
+}
+
+// ============================================================
+//  요즘 핫한 노래 (Apple Music 인기곡 한국·미국 1~5위)
+// ============================================================
+var chartsLoading = false;
+function loadCharts(force) {
+  if (chartsLoading) return;
+  if (!force && S.charts && S.charts.date === today()) return;
+  chartsLoading = true; render();
+  function one(cc) {
+    return getJSON('https://rss.applemarketingtools.com/api/v2/' + cc + '/music/most-played/10/songs.json').then(function (d) {
+      return ((d && d.feed && d.feed.results) || []).map(function (x) {
+        return { id: String(x.id), title: x.name, artist: x.artistName, url: x.url, art: (x.artworkUrl100 || '').replace('100x100', '200x200'), preview: '' };
+      });
+    }).catch(function () { return []; });
+  }
+  Promise.all([one('kr'), one('us')]).then(function (res) {
+    var all = res[0].concat(res[1]);
+    if (!all.length) throw new Error('empty');
+    var ids = all.map(function (x) { return x.id; }).join(',');
+    return itunes('https://itunes.apple.com/lookup?id=' + ids + '&country=kr').then(function (d) {
+      ((d && d.results) || []).forEach(function (t) {
+        all.forEach(function (x) { if (x.id === String(t.trackId)) x.preview = t.previewUrl || ''; });
+      });
+    }).catch(function () {}).then(function () { return res; });
+  }).then(function (res) {
+    var prev = S.charts && S.charts.date !== today() ? S.charts : null;
+    S.charts = { date: today(), kr: res[0], us: res[1], changed: 0 };
+    if (prev) {
+      var old = {}; (prev.kr || []).slice(0, 5).concat((prev.us || []).slice(0, 5)).forEach(function (x) { old[x.id] = 1; });
+      S.charts.changed = topFive(res[0]).concat(topFive(res[1])).filter(function (x) { return !old[x.id]; }).length;
+    }
+    chartsLoading = false; save(); render();
+  }).catch(function () {
+    chartsLoading = false; render();
+  });
+}
+function topFive(list) { return (list || []).filter(function (x) { return !isBlocked(x.artist); }).slice(0, 5); }
+
+// ============================================================
+//  좋아요 / 싫어요 / 이번 달 리포트
+// ============================================================
+function findItem(key) {
+  var lists = [(S.daily && S.daily.items) || []];
+  for (var i = 0; i < lists.length; i++) for (var j = 0; j < lists[i].length; j++) if (lists[i][j].key === key) return lists[i][j];
+  return null;
+}
+function like(key) {
+  var it = findItem(key); if (!it) return;
+  if (S.votes[key] === 'up') {
+    S.votes[key] = null;
+    S.likes = S.likes.filter(function (x) { return normKey(x.artist, x.title) !== key; });
+    S.log = S.log.filter(function (x) { return !(x.key === key && x.t === 'up'); });
+  } else {
+    if (S.votes[key] === 'down') undoDown(key, it);
+    S.votes[key] = 'up';
+    S.likes.push({ artist: it.artist, title: it.title, date: today() });
+    S.log.push({ d: today(), t: 'up', key: key, artist: it.artist, genre: it.genre || '기타' });
+  }
+  save(); render();
+}
+function undoDown(key, it) {
+  S.dislikes = S.dislikes.filter(function (x) { return normKey(x.artist, x.title) !== key; });
+  var a = it.artist.toLowerCase();
+  if (S.artistDown[a]) S.artistDown[a]--;
+  S.log = S.log.filter(function (x) { return !(x.key === key && x.t === 'down'); });
+}
+function dislike(key, ai) {
+  var it = findItem(key); if (!it) return;
+  if (S.votes[key] === 'up') {
+    S.likes = S.likes.filter(function (x) { return normKey(x.artist, x.title) !== key; });
+    S.log = S.log.filter(function (x) { return !(x.key === key && x.t === 'up'); });
+  }
+  S.votes[key] = 'down';
+  S.dislikes.push({ artist: it.artist, title: it.title, date: today() });
+  var a = it.artist.toLowerCase();
+  S.artistDown[a] = (S.artistDown[a] || 0) + 1;
+  S.log.push({ d: today(), t: 'down', key: key, artist: it.artist, genre: it.genre || '기타' });
+  if (ai) {
+    if (!isBlocked(it.artist)) S.blocked.push(it.artist);
+    S.daily.items = S.daily.items.filter(function (x) { return x.key !== key; });
+    toast(it.artist + '은(는) 앞으로 추천하지 않아요');
+  }
+  save(); closeSheet(); render();
+}
+function monthReport(offset) {
+  var now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Seoul' }));
+  function ym(back) { var d = new Date(now.getFullYear(), now.getMonth() - back, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  var cur = ym(offset), prev = ym(offset + 1);
+  var label = Number(cur.slice(5)) + '월';
+  var curLog = S.log.filter(function (x) { return x.d.slice(0, 7) === cur; });
+  var prevLog = S.log.filter(function (x) { return x.d.slice(0, 7) === prev; });
+  var ups = curLog.filter(function (x) { return x.t === 'up'; });
+  var downs = curLog.filter(function (x) { return x.t === 'down'; });
+  function share(list) {
+    var m = {}, n = 0;
+    list.filter(function (x) { return x.t === 'up'; }).forEach(function (x) { m[x.genre] = (m[x.genre] || 0) + 1; n++; });
+    Object.keys(m).forEach(function (k) { m[k] = m[k] / n * 100; });
+    return m;
+  }
+  var a = share(curLog), b = share(prevLog);
+  var genres = {}; Object.keys(a).concat(Object.keys(b)).forEach(function (k) { genres[k] = 1; });
+  var upG = null, downG = null;
+  Object.keys(genres).forEach(function (g) {
+    var diff = (a[g] || 0) - (b[g] || 0);
+    if (diff > 0 && (!upG || diff > upG.diff)) upG = { g: g, diff: diff };
+    if (diff < 0 && (!downG || diff < downG.diff)) downG = { g: g, diff: diff };
+  });
+  var before = {};
+  S.likes.forEach(function (x) { if (!x.date || x.date.slice(0, 7) < cur) before[x.artist.toLowerCase()] = 1; });
+  var newArtist = null, cnt = {};
+  ups.forEach(function (x) { var k = x.artist.toLowerCase(); if (!before[k]) { cnt[k] = (cnt[k] || 0) + 1; if (!newArtist || cnt[k] > cnt[newArtist.toLowerCase()]) newArtist = x.artist; } });
+  return { label: label, ups: ups.length, downs: downs.length, upG: upG, downG: downG, newArtist: newArtist, hasPrev: prevLog.length > 0 };
+}
+
+// ============================================================
+//  미리듣기
+// ============================================================
+var audio = new Audio();
+var playingKey = null;
+audio.addEventListener('timeupdate', function () {
+  var bar = document.getElementById('bar-' + cssId(playingKey));
+  if (bar && audio.duration) bar.style.width = (audio.currentTime / audio.duration * 100) + '%';
+});
+audio.addEventListener('ended', function () { playingKey = null; render(); });
+function togglePlay(key, src) {
+  if (!src) { toast('이 곡은 미리듣기가 없어요'); return; }
+  if (playingKey === key) { audio.pause(); playingKey = null; }
+  else { audio.src = src; audio.play().catch(function () {}); playingKey = key; }
+  render();
+}
+function cssId(k) { return String(k || '').replace(/[^a-zA-Z0-9가-힣]/g, '_'); }
+
+// ============================================================
+//  화면 그리기
+// ============================================================
+var tab = 'reco', buildMsg = '', newFilter = '전체', reportOffset = 0, showAllLikes = false;
+var ICON = {
+  play: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  pause: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+  ext: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/></svg>',
+  up: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>',
+  down: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>',
+  bell: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F2A541" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+  ban: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>'
+};
+var TABS = [
+  ['reco', '추천', '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'],
+  ['new', '신곡', '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'],
+  ['hot', '인기곡', '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'],
+  ['taste', '내 취향', '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>']
+];
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function newsCounts() {
+  var rel = ((S.releases && S.releases.items) || []).filter(isNewRelease).length;
+  var ch = (S.charts && S.chartSeen !== today() && S.charts.changed) || 0;
+  return { rel: rel, ch: ch, total: rel + ch };
+}
+function artButton(key, src, art, small) {
+  var on = playingKey === key;
+  return '<button class="art' + (small ? ' small' : '') + '" aria-label="30초 미리듣기" data-act="play" data-key="' + esc(key) + '" data-src="' + esc(src) + '" style="background-image:url(\'' + esc(art) + '\')">' + (on ? ICON.pause : ICON.play) + '</button>';
+}
+
+function viewReco() {
+  var items = (S.daily && S.daily.date === today() && S.daily.items) || [];
+  var n = newsCounts();
+  var h = '<header class="top"><div class="row-between"><div><p class="sub">매일 새로 추천 · 좋아요 ' + S.likes.length + '곡 기준</p><h1>오늘의 추천</h1></div>' +
+    '<button class="ghost" data-act="refresh"' + (building ? ' disabled' : '') + '>다른 곡 받기</button></div>';
+  if (n.total) {
+    var parts = []; if (n.rel) parts.push('신곡 ' + n.rel); if (n.ch) parts.push('인기곡 변동 ' + n.ch);
+    h += '<button class="banner" data-act="news">' + ICON.bell + '<b>새 소식 ' + n.total + '건</b><span>' + parts.join(' · ') + '</span></button>';
+  }
+  h += '</header><main>';
+  if (building && !items.length) {
+    h += '<div class="empty"><div class="spinner"></div>' + esc(buildMsg) + '<br><span class="small-text">처음엔 30초~1분 정도 걸려요</span></div>';
+    if (Date.now() - buildStart > 30000) h += diagBox();
+  }
+  items.forEach(function (it) {
+    var v = S.votes[it.key];
+    h += '<article class="card"><div class="song">' + artButton(it.key, it.preview, it.art) +
+      '<div class="meta"><p class="title">' + esc(it.title) + '</p><p class="artist">' + esc(it.artist) + '</p><p class="why">' + esc(it.why) + '</p></div></div>' +
+      (playingKey === it.key ? '<div class="bar"><div id="bar-' + cssId(it.key) + '"></div></div>' : '') +
+      '<div class="actions"><a class="open" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + ICON.ext + 'Apple Music에서 열기</a>' +
+      '<button class="vote up' + (v === 'up' ? ' on' : '') + '" aria-label="좋아요" data-act="like" data-key="' + esc(it.key) + '">' + ICON.up + '</button>' +
+      '<button class="vote down' + (v === 'down' ? ' on' : '') + '" aria-label="싫어요" data-act="dislike" data-key="' + esc(it.key) + '">' + ICON.down + '</button></div></article>';
+  });
+  if (building && items.length) h += '<div class="empty"><div class="spinner"></div>' + esc(buildMsg) + '</div>';
+  if (!building && !items.length) {
+    h += '<div class="empty">추천을 만들지 못했어요.<br><button class="ghost" data-act="refresh" style="margin-top:12px">다시 시도</button></div>';
+    h += diagBox();
+  }
+  return h + '</main>';
+}
+
+function diagBox() {
+  var D = DIAG;
+  var lines = [
+    ['기준 곡', D.seeds + '곡'],
+    ['Last.fm 연결', '성공 ' + D.lfOk + ' / 실패 ' + D.lfFail + (D.lfErr ? ' · ' + D.lfErr : '')],
+    ['비슷한 곡 찾음', D.similar + '곡'],
+    ['후보 (가수별 1곡)', D.afterFilter + '곡'],
+    ['가수 정보 확인', '성공 ' + D.infoOk + ' / 실패 ' + D.infoFail],
+    ['AI·한국힙합 거른 뒤', D.passed + '곡'],
+    ['Apple 검색', D.apple + '번 중 ' + D.appleFound + '곡 찾음' + (D.appleErr ? ' · ' + D.appleErr : '')],
+    ['버전', APP_VERSION]
+  ];
+  return '<div class="card" style="gap:6px"><h2 style="font-size:15px">문제 확인 (이 화면을 캡처해 주세요)</h2>' +
+    lines.map(function (l) { return '<div class="list-line" style="font-size:13px"><span class="small-text">' + esc(l[0]) + '</span><span style="text-align:right">' + esc(l[1]) + '</span></div>'; }).join('') + '</div>';
+}
+
+function viewNew() {
+  var items = (S.releases && S.releases.items) || [];
+  var names = ['전체'].concat(S.favArtists);
+  var h = '<header class="top"><div><p class="sub">좋아하는 가수 ' + S.favArtists.length + '명</p><h1>신곡</h1></div><div class="chips">';
+  names.forEach(function (n) { h += '<button class="chip' + (newFilter === n ? ' on' : '') + '" data-act="filter" data-name="' + esc(n) + '">' + esc(n) + '</button>'; });
+  h += '</div></header><main>';
+  if (releasesLoading && !items.length) h += '<div class="empty"><div class="spinner"></div>가수별 최근 발매곡을 찾는 중…</div>';
+  items.filter(function (r) { return newFilter === '전체' || r.artist === newFilter; }).forEach(function (r) {
+    h += '<article class="card"><div class="song">' + artButton('rel-' + r.id, r.preview, r.art) +
+      '<div class="meta"><div style="display:flex;gap:6px;align-items:center">' + (isNewRelease(r) ? '<span class="badge">NEW</span>' : '') +
+      '<span class="small-text">' + esc(r.date.replace(/-/g, '.')) + '</span></div><p class="title">' + esc(r.title) + '</p><p class="artist">' + esc(r.artist) + '</p></div>' +
+      '<a class="open icon" href="' + esc(r.url) + '" target="_blank" rel="noopener" aria-label="Apple Music에서 열기">' + ICON.ext + '</a></div></article>';
+  });
+  if (!releasesLoading && !items.length) h += '<div class="empty">신곡 정보를 불러오지 못했어요.<br><button class="ghost" data-act="reloadNew" style="margin-top:12px">다시 불러오기</button></div>';
+  h += '<p class="small-text" style="text-align:center">가수별 가장 최근 발매곡이에요 · 30일 이내는 NEW</p>';
+  return h + '</main>';
+}
+
+function viewHot() {
+  var h = '<header class="top"><div><p class="sub">Apple Music 인기곡 · 매일 갱신</p><h1>요즘 핫한 노래</h1></div></header><main style="gap:20px">';
+  if (!S.charts) {
+    h += chartsLoading ? '<div class="empty"><div class="spinner"></div>인기곡을 불러오는 중…</div>'
+      : '<div class="empty">인기곡을 불러오지 못했어요.<br><button class="ghost" data-act="reloadHot" style="margin-top:12px">다시 불러오기</button></div>';
+    return h + '</main>';
+  }
+  [['한국', S.charts.kr], ['미국', S.charts.us]].forEach(function (sec) {
+    h += '<section style="display:flex;flex-direction:column;gap:8px"><h2>' + sec[0] + ' <span class="small-text" style="font-weight:400">1~5위</span></h2>';
+    topFive(sec[1]).forEach(function (x, i) {
+      h += '<div class="chart-row"><span class="rank">' + (i + 1) + '</span>' + artButton('chart-' + x.id, x.preview, x.art, true) +
+        '<div class="meta"><p class="title">' + esc(x.title) + '</p><p class="artist">' + esc(x.artist) + '</p></div>' +
+        '<a class="open icon" href="' + esc(x.url) + '" target="_blank" rel="noopener" aria-label="Apple Music에서 열기">' + ICON.ext + '</a></div>';
+    });
+    if (!topFive(sec[1]).length) h += '<div class="empty">이 순위를 불러오지 못했어요.</div>';
+    h += '</section>';
+  });
+  return h + '</main>';
+}
+
+function viewTaste() {
+  var r = monthReport(reportOffset);
+  function pct(x) { return Math.round(Math.abs(x)) + '%'; }
+  var h = '<header class="top"><div><p class="sub">추천의 기준이 되는 정보</p><h1>내 취향</h1></div></header><main style="gap:22px">';
+  h += '<section class="report"><div class="row-between"><h2>' + r.label + ' 취향 변화</h2><span class="small-text">매달 말일 정리</span></div>';
+  if (!r.ups && !r.downs) h += '<p class="small-text" style="margin:0">' + r.label + '에는 아직 좋아요·싫어요 기록이 없어요. 추천에 반응할수록 채워져요.</p>';
+  else {
+    h += '<div class="line"><span>가장 늘어난 장르</span><span style="color:#F2A541;font-weight:700">' + (r.upG ? esc(r.upG.g) + ' ▲' + pct(r.upG.diff) : '-') + '</span></div>' +
+      '<div class="line"><span>가장 줄어든 장르</span><span style="color:#A8A29A">' + (r.downG ? esc(r.downG.g) + ' ▼' + pct(r.downG.diff) : '-') + '</span></div>' +
+      '<div class="line"><span>새로 좋아진 가수</span><span style="font-weight:700">' + esc(r.newArtist || '-') + '</span></div>' +
+      '<div class="line"><span>좋아요 / 싫어요</span><span>' + r.ups + '곡 / ' + r.downs + '곡</span></div>';
+    if (!r.hasPrev) h += '<p class="small-text" style="margin:0">지난달 기록이 없어서 장르 변화는 다음 달부터 정확해져요.</p>';
+  }
+  h += '<button class="ghost" style="border-radius:12px" data-act="report">' + (reportOffset ? '이번 달 리포트 보기' : '지난달 리포트 보기') + '</button></section>';
+
+  h += '<div class="stat-grid"><div class="stat"><span class="small-text">좋아요</span><b style="color:#F2A541">' + S.likes.length + '곡</b></div>' +
+    '<div class="stat"><span class="small-text">싫어요</span><b>' + S.dislikes.length + '곡</b></div></div>';
+
+  h += '<section style="display:flex;flex-direction:column;gap:10px"><h2>장르 비중</h2>';
+  GENRE_BARS.forEach(function (g) {
+    h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row-between" style="font-size:14px"><span>' + g[0] + '</span><span class="small-text">' + g[1] + '</span></div><div class="gbar"><div style="width:' + g[2] + '%"></div></div></div>';
+  });
+  h += '<div class="exclude">' + ICON.ban + '추천에서 제외: 요즘 한국 힙합 · AI로 만든 곡</div></section>';
+
+  h += '<section style="display:flex;flex-direction:column;gap:10px"><h2>좋아하는 가수</h2><div class="tagbox">';
+  S.favArtists.forEach(function (a, i) { h += '<span class="tag">' + esc(a) + '<button aria-label="' + esc(a) + ' 빼기" data-act="delArtist" data-i="' + i + '">×</button></span>'; });
+  h += '</div><div class="addrow"><input id="artistInput" placeholder="가수 이름 입력" aria-label="추가할 가수 이름"><button class="ghost" style="border-radius:12px" data-act="addArtist">추가</button></div></section>';
+
+  var likes = S.likes.slice().reverse();
+  h += '<section style="display:flex;flex-direction:column;gap:4px"><div class="row-between"><h2>좋아요 누른 곡</h2>' +
+    '<button class="ghost" style="border:none;color:#F2A541;padding:0" data-act="allLikes">' + (showAllLikes ? '접기' : likes.length + '곡 모두 보기') + '</button></div>';
+  (showAllLikes ? likes : likes.slice(0, 5)).forEach(function (x) {
+    h += '<div class="list-line"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.title) + ' <span class="small-text">' + esc(x.artist) + '</span></span>' +
+      '<button class="x" aria-label="좋아요 취소" data-act="delLike" data-key="' + esc(normKey(x.artist, x.title)) + '">×</button></div>';
+  });
+  h += '</section>';
+
+  if (S.blocked.length) {
+    h += '<section style="display:flex;flex-direction:column;gap:4px"><h2>AI 곡으로 차단한 가수</h2>';
+    S.blocked.forEach(function (a, i) { h += '<div class="list-line"><span>' + esc(a) + '</span><button class="ghost" style="height:36px" data-act="unblock" data-i="' + i + '">차단 해제</button></div>'; });
+    h += '</section>';
+  }
+  return h + '</main>';
+}
+
+function render() {
+  var v = tab === 'reco' ? viewReco() : tab === 'new' ? viewNew() : tab === 'hot' ? viewHot() : viewTaste();
+  var focusInput = document.activeElement && document.activeElement.id === 'artistInput';
+  var inputVal = focusInput ? document.activeElement.value : '';
+  document.getElementById('view').innerHTML = v;
+  if (focusInput) { var inp = document.getElementById('artistInput'); if (inp) { inp.value = inputVal; inp.focus(); } }
+  var n = newsCounts();
+  document.getElementById('tabs').innerHTML = TABS.map(function (t) {
+    var dot = (t[0] === 'new' && n.rel) || (t[0] === 'hot' && n.ch) ? '<span class="dot"></span>' : '';
+    return '<button class="tab' + (tab === t[0] ? ' on' : '') + '" data-act="tab" data-tab="' + t[0] + '">' + dot +
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + t[2] + '</svg>' + t[1] + '</button>';
+  }).join('');
+}
+
+function openSheet(key) {
+  var it = findItem(key); if (!it) return;
+  document.getElementById('overlay').innerHTML = '<div class="sheet-bg" data-act="closeSheet"><div class="sheet" role="dialog" aria-label="싫어요 이유">' +
+    '<p style="margin:0 0 4px;font-size:15px;font-weight:700">' + esc(it.title) + ' · ' + esc(it.artist) + '</p>' +
+    '<button data-act="downPlain" data-key="' + esc(key) + '">별로예요</button>' +
+    '<button class="warn" data-act="downAI" data-key="' + esc(key) + '">AI로 만든 곡이에요 (이 가수 차단)</button>' +
+    '<button class="cancel" data-act="closeSheet">취소</button></div></div>';
+}
+function closeSheet() { document.getElementById('overlay').innerHTML = ''; }
+var toastTimer;
+function toast(msg) {
+  var el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
+  document.body.appendChild(el); clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.remove(); }, 2600);
+}
+
+function goTab(t) {
+  if (tab === 'new' && t !== 'new' && S.releases) { (S.releases.items || []).forEach(function (r) { if (isNewRelease(r)) S.seenReleases[r.id] = 1; }); save(); }
+  tab = t;
+  if (t === 'new') loadReleases();
+  if (t === 'hot') { loadCharts(); S.chartSeen = today(); save(); }
+  window.scrollTo(0, 0); render();
+}
+
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-act]'); if (!el) return;
+  var act = el.getAttribute('data-act'), key = el.getAttribute('data-key');
+  if (act === 'closeSheet' && e.target !== el) return;
+  if (act === 'tab') goTab(el.getAttribute('data-tab'));
+  else if (act === 'play') togglePlay(key, el.getAttribute('data-src'));
+  else if (act === 'refresh') { S.refresh++; save(); buildDaily(true); }
+  else if (act === 'news') goTab(newsCounts().rel ? 'new' : 'hot');
+  else if (act === 'like') like(key);
+  else if (act === 'dislike') {
+    if (S.votes[key] === 'down') { var it = findItem(key); if (it) undoDown(key, it); S.votes[key] = null; save(); render(); }
+    else openSheet(key);
+  }
+  else if (act === 'downPlain') dislike(key, false);
+  else if (act === 'downAI') dislike(key, true);
+  else if (act === 'closeSheet') closeSheet();
+  else if (act === 'filter') { newFilter = el.getAttribute('data-name'); render(); }
+  else if (act === 'reloadNew') loadReleases(true);
+  else if (act === 'reloadHot') loadCharts(true);
+  else if (act === 'report') { reportOffset = reportOffset ? 0 : 1; render(); }
+  else if (act === 'allLikes') { showAllLikes = !showAllLikes; render(); }
+  else if (act === 'delLike') { S.likes = S.likes.filter(function (x) { return normKey(x.artist, x.title) !== key; }); S.votes[key] = null; save(); render(); }
+  else if (act === 'unblock') { S.blocked.splice(Number(el.getAttribute('data-i')), 1); save(); render(); }
+  else if (act === 'delArtist') { S.favArtists.splice(Number(el.getAttribute('data-i')), 1); S.releases = null; save(); render(); }
+  else if (act === 'addArtist') {
+    var inp = document.getElementById('artistInput'); var name = inp && inp.value.trim();
+    if (!name) return;
+    if (S.favArtists.indexOf(name) < 0) S.favArtists.push(name);
+    S.releases = null; save(); render(); toast(name + ' 추가했어요');
+  }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.target && e.target.id === 'artistInput') { var b = document.querySelector('[data-act="addArtist"]'); if (b) b.click(); }
+});
+
+render();
+buildDaily(false);
+if (S.daily && S.daily.date === today()) { loadReleases(); loadCharts(); }
+</script>
+</body>
+</html>
