@@ -93,10 +93,9 @@
 // ============================================================
 //  설정
 // ============================================================
-var APP_VERSION = '1.3';
+var APP_VERSION = '1.4';
 // 미국 Apple Music 계정 사용: 검색도 링크도 모두 미국 스토어 기준
 function toUs(url) { return String(url || '').replace(/music\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/').replace(/itunes\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/'); }
-var LASTFM_KEY = '779230ebcd6b04e3cc322892a5301195';
 var STORE_KEY = 'music_reco_v1';
 
 var SEED_LIKES = [
@@ -130,14 +129,14 @@ var GENRE_RULES = [
   ['힙합', ['hip-hop', 'hip hop', 'hiphop', 'rap', 'trap']],
   ['재즈', ['jazz', 'bossa']],
   ['클래식', ['classical', 'orchestral', 'baroque', 'opera']],
-  ['한국', ['korean', 'k-pop', 'kpop', 'kayo']],
+  ['한국', ['korean', 'k-pop', 'kpop', 'kayo', 'asian']],
   ['팝', ['pop', 'dance', 'disco', 'funk', 'soul', 'rnb', 'r&b', 'electronic', 'synth', 'motown']]
 ];
-var GENRE_PICKS = [['rock', '최애 장르 락'], ['rock', '최애 장르 락'], ['indie rock', '최애 장르 락'], ['latin', '요즘 많이 듣는 라틴'], ['britpop', '오아시스 좋아하셔서 · 브릿팝'], ['jazz', '가끔 듣는 재즈'], ['soul', '팝·소울']];
-// AI로 만든 곡, 요즘 한국 힙합 거르는 표시
-var AI_TAGS = ['ai', 'ai generated', 'ai-generated', 'ai music', 'ai artist', 'ai song', 'suno', 'udio', 'artificial intelligence', 'generated'];
-var KHH_TAGS = ['korean hip hop', 'korean hip-hop', 'k-hip hop', 'k-hiphop', 'khh', 'korean rap', 'k-rap', 'korean hiphop'];
-var MIN_LISTENERS = 20000;
+// 장르별 인기곡에서 섞어 넣을 후보 (Deezer 장르 번호)
+var GENRE_PICKS = [[152, '최애 장르 락'], [152, '최애 장르 락'], [85, '최애 장르 락 · 얼터너티브'], [197, '요즘 많이 듣는 라틴'], [129, '가끔 듣는 재즈'], [169, '팝·소울']];
+// AI 곡 거르기 기준: 팬이 적은 가수, 인기도가 낮은 곡은 제외
+var MIN_FANS = 10000;
+var MIN_RANK = 100000;
 
 // ============================================================
 //  저장소 (폰 브라우저 안에 저장)
@@ -155,15 +154,16 @@ function loadState() {
       likes: SEED_LIKES.map(function (x) { return { artist: x[0], title: x[1], date: '' }; }),
       dislikes: [], blocked: [], artistDown: {}, favArtists: SEED_ARTISTS.slice(),
       seen: {}, votes: {}, log: [], daily: null, refresh: 0,
-      artistIds: {}, releases: null, seenReleases: {}, charts: null, chartHistory: [], chartSeen: '', artistInfo: {}
+      artistIds: {}, releases: null, seenReleases: {}, charts: null, chartHistory: [], chartSeen: '', dzIds: {}
     };
   }
   return s;
 }
 var S = loadState();
+S.dzIds = S.dzIds || {};
 if (S.ver !== APP_VERSION) {
   // 새 버전: 예전 방식으로 불러온 신곡·인기곡·실패한 추천은 다시 불러오기
-  S.ver = APP_VERSION; S.releases = null; S.charts = null; S.artistIds = {};
+  S.ver = APP_VERSION; S.releases = null; S.charts = null; S.artistIds = {}; S.dzIds = {}; delete S.artistInfo;
   if (S.daily && !S.daily.items.length) S.daily = null;
 }
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) {} }
@@ -175,20 +175,29 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
 // 문제 확인용 기록
 var DIAG = {};
-function diagReset() { DIAG = { seeds: 0, lfOk: 0, lfFail: 0, lfErr: '', similar: 0, afterFilter: 0, infoOk: 0, infoFail: 0, passed: 0, apple: 0, appleFound: 0, appleErr: '' }; }
+function diagReset() { DIAG = { seeds: 0, dzOk: 0, dzFail: 0, dzErr: '', related: 0, similar: 0, afterFilter: 0, infoOk: 0, infoFail: 0, passed: 0, apple: 0, appleFound: 0, appleErr: '' }; }
 diagReset();
 
-function lastfm(params) {
-  var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
-  var ctrl = window.AbortController ? new AbortController() : null;
-  var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
-  return fetch('https://ws.audioscrobbler.com/2.0/?' + q + '&api_key=' + LASTFM_KEY + '&format=json&autocorrect=1', ctrl ? { signal: ctrl.signal } : {})
-    .then(function (r) { clearTimeout(timer); return r.json(); })
-    .then(function (d) {
-      if (d && d.error) { DIAG.lfFail++; DIAG.lfErr = '오류 ' + d.error + ': ' + d.message; throw new Error(d.message); }
-      DIAG.lfOk++;
-      return d;
-    }, function (e) { DIAG.lfFail++; DIAG.lfErr = '연결 실패 (' + (e && e.message) + ')'; throw e; });
+// Deezer (무료·가입 없음): 비슷한 가수와 인기곡을 가져옴. 동시에 3개까지, 간격을 두고 요청
+var dzActive = 0, dzQueue = [], dzLast = 0, dzTimer = null;
+function deezer(path) {
+  return new Promise(function (resolve, reject) { dzQueue.push([path, resolve, reject]); dzPump(); });
+}
+function dzPump() {
+  if (dzActive >= 3 || !dzQueue.length) return;
+  var wait = dzLast + 150 - Date.now();
+  if (wait > 0) { if (!dzTimer) dzTimer = setTimeout(function () { dzTimer = null; dzPump(); }, wait); return; }
+  var job = dzQueue.shift();
+  dzActive++; dzLast = Date.now();
+  var url = 'https://api.deezer.com' + job[0] + (job[0].indexOf('?') >= 0 ? '&' : '?') + 'output=jsonp';
+  jsonp(url).then(function (d) {
+    if (d && d.error) { DIAG.dzFail++; DIAG.dzErr = String((d.error.type || '') + ' ' + (d.error.message || '')).trim(); throw new Error('deezer'); }
+    DIAG.dzOk++;
+    return d;
+  }, function (e) { DIAG.dzFail++; DIAG.dzErr = '연결 실패 (' + (e && e.message) + ')'; throw e; })
+    .then(job[1], job[2])
+    .then(function () { dzActive--; dzPump(); });
+  dzPump();
 }
 
 // Apple(iTunes) 검색: 1분에 약 20번 제한이 있어 천천히 순서대로 요청
@@ -245,38 +254,39 @@ function sameArtist(a, b) {
   return a.indexOf(b.split(/[ ,&]/)[0]) >= 0 || b.indexOf(a.split(/[ ,&]/)[0]) >= 0;
 }
 
-// 가수 정보 (듣는 사람 수, 장르 표시) → AI 곡·요즘 한국 힙합 거르기
-function artistInfo(name) {
-  var k = name.toLowerCase();
-  var c = S.artistInfo[k];
-  if (c && c.date && (Date.now() - c.date) < 30 * 864e5) return Promise.resolve(c);
-  return lastfm({ method: 'artist.getinfo', artist: name }).then(function (d) {
-    if (!d || !d.artist) return null;
-    var tags = ((d.artist.tags && d.artist.tags.tag) || []).map(function (t) { return String(t.name).toLowerCase(); });
-    var info = { listeners: Number((d.artist.stats && d.artist.stats.listeners) || 0), tags: tags, date: Date.now() };
-    S.artistInfo[k] = info;
-    return info;
-  });
-}
-function genreOf(tags) {
-  for (var i = 0; i < tags.length; i++) {
+// 장르 이름 → 우리 장르 분류
+function genreOf(names) {
+  for (var i = 0; i < names.length; i++) {
     for (var g = 0; g < GENRE_RULES.length; g++) {
       var keys = GENRE_RULES[g][1];
-      for (var j = 0; j < keys.length; j++) if (tags[i].indexOf(keys[j]) >= 0) return GENRE_RULES[g][0];
+      for (var j = 0; j < keys.length; j++) if (names[i].indexOf(keys[j]) >= 0) return GENRE_RULES[g][0];
     }
   }
   return '기타';
 }
-function isBad(info) {
-  if (!info) return true;
-  if (info.listeners < MIN_LISTENERS) return true;
-  for (var i = 0; i < info.tags.length; i++) {
-    var t = info.tags[i];
-    if (AI_TAGS.indexOf(t) >= 0 || t.indexOf('ai generated') >= 0 || t.indexOf('ai-generated') >= 0) return true;
-    if (KHH_TAGS.indexOf(t) >= 0) return true;
-  }
-  return false;
+function hasHangul(t) { return /[\uAC00-\uD7A3]/.test(String(t || '')); }
+
+// 좋아요 곡(또는 좋아하는 가수)의 Deezer 가수 번호 찾기
+function seedArtistId(seed) {
+  var ck = normKey(seed.artist, seed.title || '');
+  if (S.dzIds[ck]) return Promise.resolve(S.dzIds[ck]);
+  var path = seed.title
+    ? '/search?q=' + encodeURIComponent(seed.artist + ' ' + seed.title) + '&limit=5'
+    : '/search/artist?q=' + encodeURIComponent(seed.artist) + '&limit=3';
+  return deezer(path).then(function (d) {
+    var r = (d && d.data) || [];
+    if (!r.length) return null;
+    var id = null;
+    for (var i = 0; i < r.length && !id; i++) {
+      var a = seed.title ? r[i].artist : r[i];
+      if (a && sameArtist(a.name, seed.artist)) id = a.id;
+    }
+    if (!id) id = seed.title ? r[0].artist.id : r[0].id;
+    S.dzIds[ck] = id;
+    return id;
+  });
 }
+
 function isBlocked(artist) {
   var a = String(artist).toLowerCase();
   return S.blocked.some(function (b) { return b.toLowerCase() === a; });
@@ -317,35 +327,50 @@ function buildDaily(force) {
   var recent = S.likes.slice(-6);
   var older = shuffle(S.likes.slice(0, -6), rand).slice(0, 4);
   var seeds = shuffle(recent.concat(older), rand).slice(0, 7);
+  // 좋아하는 가수도 2명 섞어서 기준으로
+  shuffle(S.favArtists, rand).slice(0, 2).forEach(function (a) { seeds.push({ artist: a, title: '' }); });
   var pick = GENRE_PICKS[Math.floor(rand() * GENRE_PICKS.length)];
 
   var cands = {};
-  function add(artist, title, score, why) {
+  function add(t, score, why, fans) {
+    if (!t || !t.artist || !t.title) return;
+    var artist = t.artist.name, title = t.title_short || t.title;
     var k = normKey(artist, title);
     if (exclude[k] || isBlocked(artist)) return;
+    if (Number(t.rank || 0) < MIN_RANK) return; // 인기도 낮은 곡 제외 (AI 곡 방지)
     var down = S.artistDown[artist.toLowerCase()] || 0;
     if (down >= 3) return;
     score = score * (1 - down * 0.25);
-    if (!cands[k] || cands[k].score < score) cands[k] = { key: k, artist: artist, title: title, score: score, why: why };
+    if (!cands[k] || cands[k].score < score) {
+      cands[k] = { key: k, artist: artist, artistId: t.artist.id, title: title, albumId: t.album && t.album.id,
+        rank: Number(t.rank || 0), fans: fans, score: score, why: why };
+    }
   }
 
   DIAG.seeds = seeds.length;
   var jobs = seeds.map(function (s) {
-    return lastfm({ method: 'track.getsimilar', artist: s.artist, track: s.title, limit: 40 }).then(function (r) {
-      var list = (r && r.similartracks && r.similartracks.track) || [];
-      if (!Array.isArray(list)) list = [list];
-      DIAG.similar += list.length;
-      list.forEach(function (t) {
-        if (!t || !t.artist) return;
-        // 들은 횟수가 적은 곡은 제외 (AI 곡 방지). 횟수 정보가 없으면 가수 단계에서 다시 확인
-        if (t.playcount != null && Number(t.playcount) < 30000) return;
-        add(t.artist.name, t.name, Number(t.match || 0) + rand() * 0.15, '‘' + s.title + '’ 좋아하셔서');
+    var label = s.title ? '‘' + s.title + '’ 좋아하셔서' : '‘' + s.artist + '’ 좋아하셔서';
+    return seedArtistId(s).then(function (id) {
+      if (!id) return;
+      return deezer('/artist/' + id + '/related?limit=20').then(function (r) {
+        var rel = ((r && r.data) || []).filter(function (a) { return Number(a.nb_fan || 0) >= MIN_FANS && !isBlocked(a.name); });
+        DIAG.related += rel.length;
+        var chosen = shuffle(rel.slice(0, 12), rand).slice(0, 5);
+        return Promise.all(chosen.map(function (a) {
+          var idx = rel.indexOf(a);
+          return deezer('/artist/' + a.id + '/top?limit=5').then(function (tp) {
+            var tracks = shuffle((tp && tp.data) || [], rand).slice(0, 2);
+            DIAG.similar += tracks.length;
+            tracks.forEach(function (t) { add(t, 1 - idx / 20 + Number(t.rank || 0) / 3e6 + rand() * 0.15, label, Number(a.nb_fan)); });
+          }).catch(function () {});
+        }));
       });
     }).catch(function () {});
   });
-  jobs.push(lastfm({ method: 'tag.gettoptracks', tag: pick[0], limit: 50, page: 1 + Math.floor(rand() * 4) }).then(function (r) {
-    var list = (r && r.tracks && r.tracks.track) || [];
-    shuffle(list, rand).slice(0, 15).forEach(function (t) { add(t.artist.name, t.name, 0.25 + rand() * 0.2, pick[1]); });
+  jobs.push(deezer('/chart/' + pick[0] + '/tracks?limit=50').then(function (r) {
+    var list = shuffle((r && r.data) || [], rand).slice(0, 10);
+    DIAG.similar += list.length;
+    list.forEach(function (t) { add(t, 0.3 + rand() * 0.2, pick[1], null); });
   }).catch(function () {}));
 
   Promise.all(jobs).then(function () {
@@ -353,17 +378,25 @@ function buildDaily(force) {
     var byArtist = {};
     Object.keys(cands).map(function (k) { return cands[k]; }).sort(function (a, b) { return b.score - a.score; })
       .forEach(function (c) { var a = c.artist.toLowerCase(); if (!byArtist[a]) byArtist[a] = c; });
-    var top = Object.keys(byArtist).map(function (a) { return byArtist[a]; }).slice(0, 30);
+    var top = Object.keys(byArtist).map(function (a) { return byArtist[a]; }).slice(0, 20);
     DIAG.afterFilter = top.length;
     buildMsg = 'AI 곡을 걸러내는 중…'; render();
-    return pool(top, 3, function (c) { return artistInfo(c.artist); }).then(function (infos) {
+    return pool(top, 3, function (c) {
+      var jobs2 = [c.albumId ? deezer('/album/' + c.albumId) : Promise.resolve(null)];
+      jobs2.push(c.fans == null ? deezer('/artist/' + c.artistId) : Promise.resolve({ nb_fan: c.fans }));
+      return Promise.all(jobs2).then(function (res) {
+        var names = ((res[0] && res[0].genres && res[0].genres.data) || []).map(function (g) { return String(g.name).toLowerCase(); });
+        return { names: names, fans: Number((res[1] && res[1].nb_fan) || 0) };
+      });
+    }).then(function (infos) {
       var ok = [];
       top.forEach(function (c, i) {
         var info = infos[i];
-        if (info) DIAG.infoOk++; else DIAG.infoFail++;
-        if (isBad(info)) return;
+        if (info) DIAG.infoOk++; else { DIAG.infoFail++; return; }
+        if (info.fans < MIN_FANS) return;                         // 팬이 적은 가수 제외 (AI 곡 방지)
+        c.genre = genreOf(info.names);
+        if (c.genre === '힙합' && (hasHangul(c.artist) || hasHangul(c.title))) return; // 요즘 한국 힙합 제외
         DIAG.passed++;
-        c.genre = genreOf(info.tags);
         c.final = c.score * (GENRE_WEIGHT[c.genre] || 0.8);
         ok.push(c);
       });
@@ -648,10 +681,11 @@ function diagBox() {
   var D = DIAG;
   var lines = [
     ['기준 곡', D.seeds + '곡'],
-    ['Last.fm 연결', '성공 ' + D.lfOk + ' / 실패 ' + D.lfFail + (D.lfErr ? ' · ' + D.lfErr : '')],
-    ['비슷한 곡 찾음', D.similar + '곡'],
+    ['Deezer 연결', '성공 ' + D.dzOk + ' / 실패 ' + D.dzFail + (D.dzErr ? ' · ' + D.dzErr : '')],
+    ['비슷한 가수 찾음', D.related + '명'],
+    ['후보 곡', D.similar + '곡'],
     ['후보 (가수별 1곡)', D.afterFilter + '곡'],
-    ['가수 정보 확인', '성공 ' + D.infoOk + ' / 실패 ' + D.infoFail],
+    ['장르·팬 수 확인', '성공 ' + D.infoOk + ' / 실패 ' + D.infoFail],
     ['AI·한국힙합 거른 뒤', D.passed + '곡'],
     ['Apple 검색', D.apple + '번 중 ' + D.appleFound + '곡 찾음' + (D.appleErr ? ' · ' + D.appleErr : '')],
     ['버전', APP_VERSION]
