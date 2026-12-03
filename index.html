@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16151A">
 <title>오늘의 노래</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-kopubworld@1.0/css/dotum.css">
 <style>
   * { box-sizing: border-box; }
@@ -93,7 +96,7 @@
 // ============================================================
 //  설정
 // ============================================================
-var APP_VERSION = '1.4';
+var APP_VERSION = '1.5';
 // 미국 Apple Music 계정 사용: 검색도 링크도 모두 미국 스토어 기준
 function toUs(url) { return String(url || '').replace(/music\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/').replace(/itunes\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/'); }
 var STORE_KEY = 'music_reco_v1';
