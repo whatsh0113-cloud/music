@@ -96,7 +96,7 @@
 // ============================================================
 //  설정
 // ============================================================
-var APP_VERSION = '1.5';
+var APP_VERSION = '1.7';
 // 미국 Apple Music 계정 사용: 검색도 링크도 모두 미국 스토어 기준
 function toUs(url) { return String(url || '').replace(/music\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/').replace(/itunes\.apple\.com\/[a-z]{2}\//, 'music.apple.com/us/'); }
 var STORE_KEY = 'music_reco_v1';
@@ -772,12 +772,223 @@ function viewTaste() {
   });
   h += '</section>';
 
+  h += viewOcr();
+
   if (S.blocked.length) {
     h += '<section style="display:flex;flex-direction:column;gap:4px"><h2>AI 곡으로 차단한 가수</h2>';
     S.blocked.forEach(function (a, i) { h += '<div class="list-line"><span>' + esc(a) + '</span><button class="ghost" style="height:36px" data-act="unblock" data-i="' + i + '">차단 해제</button></div>'; });
     h += '</section>';
   }
+
+  var days = S.lastBackup ? Math.floor((Date.now() - new Date(S.lastBackup).getTime()) / 864e5) : null;
+  h += '<section class="report" style="background:#211F26"><h2>기록 백업</h2>' +
+    '<p class="small-text" style="margin:0">좋아요·싫어요·차단·좋아하는 가수 기록을 파일로 저장해 두세요. 폰이나 앱을 바꿔도 다시 불러올 수 있어요.</p>' +
+    '<p style="margin:0;font-size:14px">마지막 백업: <b style="color:' + (days == null || days > 30 ? '#F2A541' : '#F2EDE4') + '">' +
+    (S.lastBackup ? esc(S.lastBackup) + (days > 30 ? ' (한 달 넘었어요)' : '') : '아직 없어요') + '</b></p>' +
+    '<div class="actions"><button class="open" style="border:none;cursor:pointer" data-act="backup">백업 파일 저장</button>' +
+    '<button class="ghost" style="flex:1;border-radius:12px" data-act="restore">백업 불러오기</button></div>' +
+    '<input type="file" id="restoreInput" accept=".json,application/json,text/plain" style="display:none"></section>';
   return h + '</main>';
+}
+
+// ============================================================
+//  기록 백업 · 불러오기
+// ============================================================
+function doBackup() {
+  var data = { app: 'music_reco', version: APP_VERSION, saved: today(),
+    likes: S.likes, dislikes: S.dislikes, blocked: S.blocked, artistDown: S.artistDown,
+    favArtists: S.favArtists, log: S.log, seen: S.seen, votes: S.votes };
+  var blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '오늘의노래-백업-' + today() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  S.lastBackup = today(); save(); render();
+  toast('백업 파일을 저장했어요 (다운로드 폴더)');
+}
+function doRestore(file) {
+  var reader = new FileReader();
+  reader.onload = function () {
+    var d;
+    try { d = JSON.parse(reader.result); } catch (e) { toast('백업 파일이 아니에요'); return; }
+    if (!d || d.app !== 'music_reco' || !Array.isArray(d.likes)) { toast('오늘의 노래 백업 파일이 아니에요'); return; }
+    // 지금 기록과 합치기 (겹치는 건 하나만)
+    function mergeSongs(a, b) {
+      var seen = {}, out = [];
+      a.concat(b || []).forEach(function (x) { var k = normKey(x.artist, x.title); if (!seen[k]) { seen[k] = 1; out.push(x); } });
+      return out;
+    }
+    function mergeList(a, b) { var out = a.slice(); (b || []).forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); }); return out; }
+    var before = S.likes.length;
+    S.likes = mergeSongs(d.likes, S.likes);
+    S.dislikes = mergeSongs(d.dislikes || [], S.dislikes);
+    S.blocked = mergeList(S.blocked, d.blocked);
+    S.favArtists = mergeList(S.favArtists, d.favArtists);
+    Object.keys(d.artistDown || {}).forEach(function (k) { S.artistDown[k] = Math.max(S.artistDown[k] || 0, d.artistDown[k]); });
+    var logSeen = {};
+    S.log = (d.log || []).concat(S.log).filter(function (x) { var k = x.d + x.t + x.key; if (logSeen[k]) return false; logSeen[k] = 1; return true; });
+    Object.keys(d.seen || {}).forEach(function (k) { if (!S.seen[k] || S.seen[k] < d.seen[k]) S.seen[k] = d.seen[k]; });
+    Object.keys(d.votes || {}).forEach(function (k) { if (!S.votes[k]) S.votes[k] = d.votes[k]; });
+    save(); render();
+    toast('불러왔어요: 좋아요 ' + before + '곡 → ' + S.likes.length + '곡');
+  };
+  reader.readAsText(file);
+}
+document.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'restoreInput' && e.target.files && e.target.files[0]) doRestore(e.target.files[0]);
+  if (e.target && e.target.id === 'ocrInput' && e.target.files && e.target.files.length) runOcr(Array.prototype.slice.call(e.target.files));
+  if (e.target && e.target.getAttribute && e.target.getAttribute('data-ocr-check') != null) {
+    var r = OCR.rows[Number(e.target.getAttribute('data-ocr-check'))]; if (r) r.on = e.target.checked;
+    render();
+  }
+});
+
+// ============================================================
+//  캡처로 취향 추가 (사진 속 글자 읽기: Tesseract, 폰 안에서 처리·무료)
+// ============================================================
+var OCR = { busy: false, msg: '', rows: [] };
+var OCR_NOISE = ['노래', '노래 중에서 검색', '홈', '새로운 음악', '라디오', '보관함', '검색', '재생목록', '셔플', '재생', '편집', '앨범', '아티스트',
+  'songs', 'library', 'search', 'radio', 'home', 'listen now', 'browse', 'play', 'shuffle', 'playlists', 'albums', 'artists', 'new', 'edit'];
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  return new Promise(function (resolve, reject) {
+    var s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    s.onload = function () { resolve(window.Tesseract); };
+    s.onerror = function () { reject(new Error('글자 인식 도구를 불러오지 못했어요')); };
+    document.body.appendChild(s);
+  });
+}
+// 사진을 글자 읽기 좋게: 흑백, 어두운 화면이면 색 반전, 작으면 키우기
+function prepImage(file) {
+  return new Promise(function (resolve, reject) {
+    var img = new Image();
+    img.onload = function () {
+      var scale = img.width < 1000 ? 1000 / img.width : 1;
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      var g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+      var d = g.getImageData(0, 0, c.width, c.height), p = d.data, sum = 0;
+      for (var i = 0; i < p.length; i += 4) { var v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; p[i] = p[i + 1] = p[i + 2] = v; sum += v; }
+      if (sum / (p.length / 4) < 128) for (var j = 0; j < p.length; j += 4) { p[j] = p[j + 1] = p[j + 2] = 255 - p[j]; }
+      g.putImageData(d, 0, 0);
+      URL.revokeObjectURL(img.src);
+      resolve(c);
+    };
+    img.onerror = function () { reject(new Error('사진을 열 수 없어요')); };
+    img.src = URL.createObjectURL(file);
+  });
+}
+function cleanLine(t) {
+  return String(t || '').replace(/\s+/g, ' ').trim()
+    .replace(/^[|\[\]l1!]\s+(?=[A-Z])/, 'I ')                     // 맨 앞 I가 | 로 읽힌 경우
+    .replace(/^[^0-9A-Za-zÀ-ɏ가-힣(]+/, '')   // 앞쪽 별표·기호 제거
+    .replace(/\s*[….]{1,3}\s*$/, '')                        // 끝의 … 제거
+    .replace(/\s+(E|e|\[E\]|ⓔ)$/, '')                            // 19금 표시 E 제거
+    .replace(/\)\s+[A-Z]$/, ')')                                 // ) 뒤에 붙은 E 표시 오인식 제거
+    .replace(/[^0-9A-Za-z\u00C0-\u024F\uAC00-\uD7A3)!?']+$/, '').trim();       // 끝의 잡기호 제거
+}
+function linesToSongs(lines, height) {
+  var L = lines.map(function (l) {
+    return { text: cleanLine(l.text), y0: l.bbox.y0, y1: l.bbox.y1, h: l.bbox.y1 - l.bbox.y0, conf: l.confidence };
+  }).filter(function (l) {
+    if (l.text.length < 2 || l.conf < 40) return false;
+    if (l.y0 < height * 0.05 || l.y0 > height * 0.85) return false;          // 상태 표시줄, 미니 플레이어·메뉴 제외
+    if (OCR_NOISE.indexOf(l.text.toLowerCase()) >= 0) return false;
+    if (/^\d{1,2}:\d{2}/.test(l.text)) return false;
+    return true;
+  }).sort(function (a, b) { return a.y0 - b.y0; });
+  var out = [];
+  for (var i = 0; i < L.length - 1; i++) {
+    var a = L[i], b = L[i + 1];
+    if (b.y0 - a.y1 < Math.max(a.h, 12) * 1.3) { out.push({ title: a.text, artist: b.text }); i++; }
+  }
+  return out;
+}
+function runOcr(files) {
+  OCR.busy = true; OCR.msg = '글자 인식 도구 준비 중… (처음 한 번은 30초쯤 걸려요)'; OCR.rows = []; render();
+  var worker;
+  loadTesseract().then(function (T) {
+    return T.createWorker(['kor', 'eng'], 1, {
+      logger: function (m) {
+        if (m.status === 'recognizing text') { OCR.msg = '캡처 읽는 중… ' + Math.round(m.progress * 100) + '%'; render(); }
+      }
+    });
+  }).then(function (w) {
+    worker = w;
+    var all = [];
+    return files.reduce(function (p, f, idx) {
+      return p.then(function () {
+        OCR.msg = '캡처 ' + (idx + 1) + '/' + files.length + ' 읽는 중…'; render();
+        return prepImage(f).then(function (canvas) {
+          // 왼쪽 앨범 사진·오른쪽 버튼을 빼고 글자 부분만 읽기
+          var rect = { left: Math.round(canvas.width * 0.19), top: 0, width: Math.round(canvas.width * 0.65), height: canvas.height };
+          return worker.recognize(canvas, { rectangle: rect }).then(function (res) {
+            all = all.concat(linesToSongs((res.data && res.data.lines) || [], canvas.height));
+          });
+        });
+      });
+    }, Promise.resolve()).then(function () { return all; });
+  }).then(function (songs) {
+    var have = {}, seen = {};
+    S.likes.forEach(function (x) { have[normKey(x.artist, x.title)] = 1; });
+    OCR.rows = songs.filter(function (s) { var k = normKey(s.artist, s.title); if (seen[k]) return false; seen[k] = 1; return true; })
+      .map(function (s) { var dup = !!have[normKey(s.artist, s.title)]; return { title: s.title, artist: s.artist, on: !dup, dup: dup }; });
+    OCR.busy = false; OCR.msg = '';
+    if (worker) worker.terminate();
+    if (!OCR.rows.length) toast('곡을 찾지 못했어요. 곡명·가수가 잘 보이게 다시 캡처해 주세요.');
+    render();
+  }).catch(function (e) {
+    OCR.busy = false; OCR.msg = '';
+    if (worker) worker.terminate();
+    toast((e && e.message) || '캡처를 읽지 못했어요');
+    render();
+  });
+}
+function viewOcr() {
+  var h = '<section class="report" style="background:#211F26"><h2>캡처로 취향 추가</h2>' +
+    '<p class="small-text" style="margin:0">Apple Music 플레이리스트·보관함 화면을 캡처해서 올리면, 곡명과 가수를 읽어서 좋아요에 넣어요. 여러 장을 한 번에 골라도 돼요.</p>';
+  if (OCR.busy) {
+    h += '<div class="empty" style="padding:12px"><div class="spinner"></div>' + esc(OCR.msg) + '</div>';
+  } else if (OCR.rows.length) {
+    var n = OCR.rows.filter(function (r) { return r.on; }).length;
+    h += '<p style="margin:0;font-size:14px">' + OCR.rows.length + '곡을 찾았어요. 잘못 읽힌 글자는 고치고, 빼고 싶은 곡은 체크를 풀어 주세요.</p>';
+    OCR.rows.forEach(function (r, i) {
+      h += '<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #2C2A31">' +
+        '<input type="checkbox" aria-label="추가" data-ocr-check="' + i + '"' + (r.on ? ' checked' : '') + ' style="width:22px;height:22px;flex:none;accent-color:#F2A541">' +
+        '<div style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0">' +
+        '<input aria-label="곡명" data-ocr-i="' + i + '" data-ocr-f="title" value="' + esc(r.title) + '" style="height:36px;border-radius:8px;border:1px solid #3A3740;background:#16151A;color:#F2EDE4;padding:0 8px;font-size:14px;font-family:inherit">' +
+        '<input aria-label="가수" data-ocr-i="' + i + '" data-ocr-f="artist" value="' + esc(r.artist) + '" style="height:32px;border-radius:8px;border:1px solid #3A3740;background:#16151A;color:#A8A29A;padding:0 8px;font-size:13px;font-family:inherit">' +
+        (r.dup ? '<span class="small-text">이미 좋아요에 있어요</span>' : '') + '</div></div>';
+    });
+    h += '<div class="actions"><button class="open" style="border:none;cursor:pointer" data-act="ocrAdd">' + n + '곡 좋아요에 추가</button>' +
+      '<button class="ghost" style="border-radius:12px" data-act="ocrCancel">취소</button></div>';
+  } else {
+    h += '<button class="open" style="border:none;cursor:pointer" data-act="ocrPick">캡처 올리기</button>';
+  }
+  h += '<input type="file" id="ocrInput" accept="image/*" multiple style="display:none"></section>';
+  return h;
+}
+document.addEventListener('input', function (e) {
+  var i = e.target && e.target.getAttribute && e.target.getAttribute('data-ocr-i');
+  if (i == null) return;
+  var r = OCR.rows[Number(i)]; if (r) r[e.target.getAttribute('data-ocr-f')] = e.target.value;
+});
+function ocrAdd() {
+  var have = {}, added = 0;
+  S.likes.forEach(function (x) { have[normKey(x.artist, x.title)] = 1; });
+  OCR.rows.forEach(function (r) {
+    var t = String(r.title).trim(), a = String(r.artist).trim();
+    if (!r.on || !t || !a) return;
+    var k = normKey(a, t);
+    if (have[k]) return;
+    have[k] = 1; added++;
+    S.likes.push({ artist: a, title: t, date: today(), from: 'capture' });
+  });
+  OCR.rows = []; save();
+  // 새 좋아요가 다음 추천에 바로 반영되도록 오늘 추천 다시 만들기 준비
+  render(); toast(added + '곡을 좋아요에 추가했어요');
 }
 
 function render() {
@@ -842,6 +1053,11 @@ document.addEventListener('click', function (e) {
   else if (act === 'delLike') { S.likes = S.likes.filter(function (x) { return normKey(x.artist, x.title) !== key; }); S.votes[key] = null; save(); render(); }
   else if (act === 'unblock') { S.blocked.splice(Number(el.getAttribute('data-i')), 1); save(); render(); }
   else if (act === 'delArtist') { S.favArtists.splice(Number(el.getAttribute('data-i')), 1); S.releases = null; save(); render(); }
+  else if (act === 'ocrPick') { var oi = document.getElementById('ocrInput'); if (oi) oi.click(); }
+  else if (act === 'ocrAdd') ocrAdd();
+  else if (act === 'ocrCancel') { OCR.rows = []; render(); }
+  else if (act === 'backup') doBackup();
+  else if (act === 'restore') { var ri = document.getElementById('restoreInput'); if (ri) ri.click(); }
   else if (act === 'addArtist') {
     var inp = document.getElementById('artistInput'); var name = inp && inp.value.trim();
     if (!name) return;
